@@ -543,6 +543,6 @@ test("merge remaps an unpublished pin navigation without reading or promoting it
   assert.equal(merged.tabs[2].bookmarkId, "remote-mail");
   assert.equal(merged.tabs[2].url, "https://mail/", "retain last-synced direction for publication");
   await sync.handlers["tabs.onUpdated"](2);
-  assert.equal((await ff.browser.bookmarks.get("remote-mail"))[0].url, "https://local-navigation/");
+  assert.equal((await ff.browser.bookmarks.get("remote-mail"))[0].url, "https://mail/", "a pin keeps its URL; navigation is not published");
   assert.equal(ff.calls.slice(start).some(call => call.api === "bookmarks.get" && call.args[0] === before.tabs[2].bookmarkId), false);
 });

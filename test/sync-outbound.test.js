@@ -1058,7 +1058,8 @@ for (const pinned of [false, true]) {
     await ff.browser.tabs.update(2, { url: "https://example.com/b" });
     ff.browser.tabs.get = async id => ({ ...await get(id), title: "✏️ Navigation" });
     await outbound.syncTab(2);
-    assert.equal((await ff.browser.bookmarks.get(id))[0].title, "\u200B✏️ Navigation");
+    // A pin keeps its URL and title off its own page; a group tab follows navigation.
+    assert.equal((await ff.browser.bookmarks.get(id))[0].title, pinned ? "\u200B✏ Next" : "\u200B✏️ Navigation");
     if (!pinned) {
       await ff.browser.tabs.update(2, { pinned: true });
       await outbound.syncTab(2);

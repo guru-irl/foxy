@@ -273,7 +273,7 @@ of a folder, so changes made on two devices both survive Sync's merge.
 | Tab moves within its group | Move its bookmark. |
 | Tab leaves its group for another group | Move its bookmark into the other folder. |
 | Tab leaves its group (ungrouped) or is closed | Remove its bookmark, after a 2s delay; skipped if by then the group itself is gone (a whole-group close keeps the folder intact). |
-| Tab finishes loading a new URL or title | Update the bookmark. |
+| Tab finishes loading a new URL or title | Update the bookmark. A pin is the exception: its bookmark keeps the URL it was pinned with, and its title follows the page only while the pin shows that URL. |
 | Group renamed or recoloured | Rename the folder. |
 | New group | Create a folder and its bookmarks. |
 | Group closed or deleted in Firefox, or its window closed | No bookmark change; the folder becomes "saved, not open". |
@@ -284,6 +284,12 @@ of a folder, so changes made on two devices both survive Sync's merge.
   `about:blank`; anything `bookmarks.create` rejects (logged).
 - Writes are idempotent: if the bookmark already matches, nothing is written.
   That also absorbs the events caused by applying inbound changes.
+- Pins keep their URL because each device browses its pins on its own. Two
+  devices shared pins on 2026-12-03: one, signed out, sent its login
+  redirects to the other, and every restart then copied each drifted pin.
+  At startup a pin that restored on another page pairs with an unpaired pin
+  bookmark on the same site (host without `www.`, last two labels, or three
+  for two-letter country domains such as `example.co.uk`), never by order.
 
 ### 8.4 Bookmarks to tabs (inbound)
 
@@ -524,8 +530,8 @@ It skips tabs that are discarded or still loading (they get it on
 logged with the "Foxy:" prefix and never retried in a loop.
 
 **Sync rules.**
-- Outbound never writes the title of a named pin's bookmark; URL changes
-  still update its URL. Unnamed pins otherwise follow §8.3.
+- Outbound never writes the title of a named pin's bookmark. No pin's
+  navigation updates its bookmark URL (§8.3). Unnamed pins otherwise follow §8.3.
 - Removing a pin's name writes the restored page title, else the last known
   page title, else the URL, never the bare name. Each device remembers the
   name it last displayed, so later events and moves leave the unnamed title

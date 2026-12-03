@@ -49,7 +49,7 @@ test("rename rejects more than 200 normalized characters before any mutation", a
   assert.equal((await ff.browser.bookmarks.get("pin"))[0].title, `✏️ ${"A".repeat(198)} B`);
 });
 
-test("outbound never writes a named pin title even on URL changes or tab moves", async () => {
+test("outbound never writes a named pin title or URL on navigation", async () => {
   const { ff, sync } = await fixture({ title: "✏️ Work" });
   const get = ff.browser.tabs.get;
   let pageTitle = "Work";
@@ -59,9 +59,9 @@ test("outbound never writes a named pin title even on URL changes or tab moves",
   await drain(ff, sync);
   pageTitle = "Page changed again";
   await sync.handlers["tabs.onUpdated"](2, { title: pageTitle });
-  assert.deepEqual(ff.calls.filter(c => c.api === "bookmarks.update").map(c => c.args),
-    [["pin", { url: "https://example.com/b" }]]);
+  assert.deepEqual(ff.calls.filter(c => c.api === "bookmarks.update").map(c => c.args), []);
   assert.equal((await ff.browser.bookmarks.get("pin"))[0].title, "✏️ Work");
+  assert.equal((await ff.browser.bookmarks.get("pin"))[0].url, "https://example.com/a");
 });
 
 test("an inbound named pin opens unloaded with the decoded label and no eager page load", async () => {
@@ -304,7 +304,7 @@ for (const mode of ["discarded never-loaded", "revoked access"]) {
   });
 }
 
-test("a lingering shown name suppresses only title writes during an unnamed pin URL change", async () => {
+test("an unnamed pin writes nothing while it is off its own URL", async () => {
   const { ff, sync } = await fixture({ title: "✏️ Work", origins: ["https://example.com/*"] });
   const get = ff.browser.tabs.get;
   let liveTitle = "Work";
@@ -315,14 +315,10 @@ test("a lingering shown name suppresses only title writes during an unnamed pin 
   ff.calls.length = 0;
   await ff.browser.tabs.update(2, { url: "https://example.com/b" });
   await drain(ff, sync);
-  assert.deepEqual(ff.calls.filter(c => c.api === "bookmarks.update").map(c => c.args),
-    [["pin", { url: "https://example.com/b" }]]);
-  assert.equal((await loadState(ff.browser)).tabs[2].title, "Page");
-  assert.equal((await ff.browser.bookmarks.get("pin"))[0].title, "Page");
   liveTitle = "Real title";
   await sync.handlers["tabs.onUpdated"](2, { title: liveTitle });
-  assert.equal((await ff.browser.bookmarks.get("pin"))[0].title, "Real title");
-  assert.equal((await loadState(ff.browser)).tabs[2].shownName, undefined);
+  assert.deepEqual(ff.calls.filter(c => c.api === "bookmarks.update").map(c => c.args), []);
+  assert.deepEqual((await ff.browser.bookmarks.get("pin")).map(n => [n.url, n.title]), [["https://example.com/a", "Page"]]);
 });
 
 for (const path of ["event-page wake", "extension rebuild", "lost identity rebuild"]) {

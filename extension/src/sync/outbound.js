@@ -175,7 +175,10 @@ export function createOutbound({
     const keepTitle = named || (entry.shownName !== undefined && title === entry.shownName);
     // Compare direction against lastSynced, not against the live bookmark.
     // If the actual bookmark already matches, advance bookkeeping without an echo.
-    if (tab.status === "complete" && tab.url !== entry.url && !(state.quietUntil[tabId] > now())) {
+    // A pin keeps the URL it was pinned with: browsing in it, or a login redirect
+    // on a signed-out device, must not move every device's pin.
+    const pin = folderId === state.pinnedId;
+    if (!pin && tab.status === "complete" && tab.url !== entry.url && !(state.quietUntil[tabId] > now())) {
       if (bookmark.url !== tab.url || (!keepTitle && bookmark.title !== bookmarkTitle)) {
         await bookmarkCall([entry.bookmarkId], () => api.bookmarks.update(entry.bookmarkId,
           keepTitle ? { url: tab.url } : { url: tab.url, title: bookmarkTitle }));

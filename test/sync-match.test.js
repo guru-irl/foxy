@@ -128,3 +128,18 @@ test("tab matching handles empty sides", () => {
     pairs: [], unmatchedTabs: [], unmatchedBookmarks: ["saved"],
   });
 });
+
+test("pin matching falls back to the same site, never to another site or by order", () => {
+  const bookmarks = [{ id: "v", url: "https://www.video.example.net/" }, { id: "m", url: "https://mail.example.com/inbox" },
+    { id: "x", url: "https://other.example.org/" }];
+  const tabs = [{ tabId: 1, url: "https://accounts.example.com/signin" }, { tabId: 2, url: "https://video.example.net/watch?v=1" },
+    { tabId: 3, url: "https://unrelated.example.io/" }, { tabId: 4, url: "https://other.example.org/" }];
+  assert.deepEqual(matchTabs(tabs, bookmarks, { sameSite: true }), {
+    pairs: [{ tabId: 4, bookmarkId: "x" }, { tabId: 1, bookmarkId: "m" }, { tabId: 2, bookmarkId: "v" }],
+    unmatchedTabs: [3], unmatchedBookmarks: [],
+  });
+  assert.deepEqual(matchTabs(tabs, bookmarks).pairs, [{ tabId: 4, bookmarkId: "x" }], "exact matching is unchanged by default");
+  // Two-letter country domains keep three labels: shop.example.co.uk is not the same site as other.co.uk.
+  assert.deepEqual(matchTabs([{ tabId: 5, url: "https://a.other.co.uk/" }], [{ id: "s", url: "https://shop.example.co.uk/" }],
+    { sameSite: true }).pairs, []);
+});

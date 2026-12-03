@@ -382,3 +382,56 @@ for (const kind of ["remote batch", "local multi-drag"]) test(`multi-move ${kind
 });
 
 }
+
+// Seen with two real devices (2026-12-03): a signed-out device's login redirect
+// rewrote shared pins, and every restart then added a copy of each drifted pin.
+async function pinnedDevices() {
+  const a = createFirefox({ bookmarkPrefix: "a", bookmarks: seed,
+    tabs: [home, { id: 2, windowId: 1, pinned: true, url: "https://mail.example.com/inbox" },
+      { id: 3, windowId: 1, pinned: true, url: "https://video.example.net/" }] });
+  const b = createFirefox({ bookmarkPrefix: "z", bookmarks: seed, tabs: [home] });
+  const server = createSyncServer();
+  for (const ff of [a, b]) { ff.sync = wire(ff); await drain(ff, ff.sync); server.attach(ff); }
+  await converge(server, a, b);
+  return { a, b, server };
+}
+const pinUrls = async ff => (await ff.browser.tabs.query({ pinned: true })).map(t => t.url);
+const pinBookmarks = async ff => (await tree(ff)).pinned.bookmarks.map(n => n.url);
+const homes = ["https://mail.example.com/inbox", "https://video.example.net/"];
+async function navigate(ff, url, at) {
+  const tab = (await ff.browser.tabs.query({ pinned: true })).find(t => t.url === at);
+  await ff.browser.tabs.update(tab.id, { url });
+  ff.fire("tabs.onUpdated", tab.id, { status: "complete" }, await ff.browser.tabs.get(tab.id));
+}
+async function restartBoth(server, a, b) {
+  for (const ff of [a, b]) { ff.restart({ restore: true }); ff.sync = wire(ff); await drain(ff, ff.sync); }
+  await converge(server, a, b);
+}
+
+nodeTest("pins: a login redirect on one device moves no other device's pin and adds no copy on restart", async () => {
+  const { a, b, server } = await pinnedDevices();
+  assert.deepEqual(await pinUrls(b), homes, "precondition: B opened both pins");
+  await navigate(b, "https://accounts.example.com/signin?continue=mail", homes[0]);
+  await converge(server, a, b);
+  for (const ff of [a, b]) assert.deepEqual(await pinBookmarks(ff), homes, "the shared pin keeps its URL");
+  assert.deepEqual(await pinUrls(a), homes, "A's pin stays on its own page");
+  for (let round = 0; round < 2; round++) {
+    await restartBoth(server, a, b);
+    for (const ff of [a, b]) assert.deepEqual(await pinBookmarks(ff), homes, `restart ${round + 1}: no copied pin bookmark`);
+    assert.deepEqual(await pinUrls(a), homes);
+    assert.deepEqual(await pinUrls(b), ["https://accounts.example.com/signin?continue=mail", homes[1]], `restart ${round + 1}: B has no copied pin`);
+  }
+});
+
+nodeTest("pins: browsing inside a pin keeps one pin per site across restarts", async () => {
+  const { a, b, server } = await pinnedDevices();
+  await navigate(a, "https://video.example.net/watch?v=1", homes[1]);
+  await navigate(b, "https://mail.example.com/thread/7", homes[0]);
+  await converge(server, a, b);
+  for (let round = 0; round < 2; round++) {
+    await restartBoth(server, a, b);
+    for (const ff of [a, b]) assert.deepEqual(await pinBookmarks(ff), homes, `restart ${round + 1}: no copied pin bookmark`);
+    assert.deepEqual(await pinUrls(a), [homes[0], "https://video.example.net/watch?v=1"]);
+    assert.deepEqual(await pinUrls(b), ["https://mail.example.com/thread/7", homes[1]]);
+  }
+});

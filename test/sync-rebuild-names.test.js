@@ -32,14 +32,20 @@ for (const source of ["old tab mapping", "saved bookmark mapping"]) {
     await rebuild({ api: ff.browser, state, outbound, lostIdentity,
       inbound: { reconcileFolder: async () => {} } });
     assert.equal(state.tabs[2].bookmarkId, "pin", "the occurrence was rebound, not dropped");
-    // The fake uses the URL as a placeholder on update; a hash change keeps the live title.
+    assert.equal(state.tabs[2].shownName, undefined);
+    // Pins write titles only on their own URL. The fake uses the URL as a placeholder
+    // title on update, so control the live title. A kept Work guard would block the
+    // second write, because it suppresses exactly the title Work.
     const get = ff.browser.tabs.get;
-    ff.browser.tabs.get = async id => ({ ...await get(id), ...(id === 2 ? { title: "Work" } : {}) });
-    await ff.browser.tabs.update(2, { url: tabUrl + "#next" });
+    let live = "Other";
+    ff.browser.tabs.get = async id => ({ ...await get(id), ...(id === 2 ? { title: live } : {}) });
+    await ff.browser.tabs.update(2, { url: "https://example.com/a" });
+    await outbound.syncTab(2);
+    assert.equal(await titleOf(ff), "Other");
+    live = "Work";
     await outbound.syncTab(2);
     assert.equal(await titleOf(ff), "Work", "a label from a different document must not suppress its legitimate title");
-    assert.equal((await ff.browser.bookmarks.get("pin"))[0].url, tabUrl + "#next");
-    assert.equal(state.tabs[2].shownName, undefined);
+    assert.equal((await ff.browser.bookmarks.get("pin"))[0].url, "https://example.com/a");
   });
 }
 

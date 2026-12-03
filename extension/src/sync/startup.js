@@ -81,7 +81,7 @@ export async function rebuild({ api, state, outbound, inbound, names, lostIdenti
 
   function bindTabs(local, folder) {
     const match = matchTabs(local.map(tab => ({ tabId: tab.id,
-      url: previous?.tabs[tab.id]?.url ?? tab.url })), folder.bookmarks);
+      url: previous?.tabs[tab.id]?.url ?? tab.url })), folder.bookmarks, { sameSite: folder.id === state.pinnedId });
     for (const pair of match.pairs) {
       const tab = local.find(tab => tab.id === pair.tabId);
       const old = previous?.tabs[tab.id];
@@ -98,8 +98,10 @@ export async function rebuild({ api, state, outbound, inbound, names, lostIdenti
         : name && tab.title === name
           ? (saved?.appliedName === name && saved.url === tab.url ? saved.title : tab.url)
           : tab.title ?? "";
+      const pinBookmark = folder.id === state.pinnedId ? folder.bookmarks.find(node => node.id === pair.bookmarkId) : null;
       state.tabs[tab.id] = { bookmarkId: pair.bookmarkId, folderId: folder.id,
-        url: old?.url ?? tab.url, title: old?.title ?? pageTitle,
+        // A pin may restore on another page of its site; its synced URL stays the bookmark's.
+        url: pinBookmark?.url ?? old?.url ?? tab.url, title: old?.title ?? pageTitle,
         ...(old?.appliedName ? { appliedName: old.appliedName } : {}),
         ...(shownName !== undefined ? { shownName } : {}) };
       if (old) {

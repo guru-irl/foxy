@@ -129,21 +129,19 @@ for (const loaded of [false, true]) {
 }
 
 // Break caught: retaining the guard after a committed navigation suppresses a legitimate Work title.
-test("navigation with a loading URL clears the guard and publishes the new document title", async () => {
+test("navigation with a loading URL clears the guard and leaves the pin bookmark alone", async () => {
   const { ff, sync, pin, live } = await fixture({ loaded: true });
   await ff.browser.permissions.remove({ origins: ["https://example.com/*"] });
   await sync.onMessage({ type: "foxy:rename-pin", tabId: pin.id, name: null });
   await drain(ff, sync);
   await realLoad(ff, sync, pin, live, "Work", "https://example.com/b");
   const [bookmark] = await ff.browser.bookmarks.get("pin");
-  assert.equal(bookmark.url, "https://example.com/b");
-  assert.equal(bookmark.title, "Work");
-  assert.equal((await entryOf(ff, pin.id)).title, "Work");
+  assert.deepEqual([bookmark.url, bookmark.title], ["https://example.com/a", "Page"]);
   assert.equal((await entryOf(ff, pin.id)).shownName, undefined);
 });
 
 // Break caught: clearing on a URL event rather than a new document leaks Work on hash navigation.
-test("same-document URL update without loading retains the shown name and writes URL only", async () => {
+test("same-document URL update without loading retains the shown name and writes nothing", async () => {
   const { ff, sync, pin } = await fixture({ loaded: true });
   await ff.browser.permissions.remove({ origins: ["https://example.com/*"] });
   await sync.onMessage({ type: "foxy:rename-pin", tabId: pin.id, name: null });
@@ -155,8 +153,7 @@ test("same-document URL update without loading retains the shown name and writes
   assert.equal((await entryOf(ff, pin.id)).shownName, "Work");
   assert.equal((await entryOf(ff, pin.id)).title, "Page");
   assert.equal(await titleOf(ff), "Page");
-  assert.deepEqual(ff.calls.filter(c => c.api === "bookmarks.update").map(c => c.args),
-    [["pin", { url: "https://example.com/a#section" }]]);
+  assert.deepEqual(ff.calls.filter(c => c.api === "bookmarks.update").map(c => c.args), []);
 });
 
 // Break caught: a successful reapply of the same name after loading fails to restore/save shownName.
