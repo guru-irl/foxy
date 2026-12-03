@@ -435,3 +435,31 @@ nodeTest("pins: browsing inside a pin keeps one pin per site across restarts", a
     assert.deepEqual(await pinUrls(b), ["https://mail.example.com/thread/7", homes[1]]);
   }
 });
+
+nodeTest("pins: a login on another site keeps one pin on both devices across restarts", async () => {
+  const { a, b, server } = await pinnedDevices();
+  await navigate(b, "https://sso.example.org/login?next=mail", homes[0]);
+  await converge(server, a, b);
+  for (let round = 0; round < 3; round++) {
+    await restartBoth(server, a, b);
+    for (const ff of [a, b]) assert.deepEqual(await pinBookmarks(ff), homes, `restart ${round + 1}: no copied pin bookmark`);
+    assert.deepEqual(await pinUrls(a), homes);
+    assert.deepEqual(await pinUrls(b), ["https://sso.example.org/login?next=mail", homes[1]]);
+  }
+});
+
+nodeTest("pins: one device browsing a pin to other sites and back keeps one pin", async () => {
+  const ff = createFirefox({ bookmarkPrefix: "a", bookmarks: seed,
+    tabs: [home, { id: 2, windowId: 1, pinned: true, url: "http://localhost:3000/a" }] });
+  ff.sync = wire(ff); await drain(ff, ff.sync);
+  const restart = async () => { ff.restart({ restore: true }); ff.sync = wire(ff); await drain(ff, ff.sync); };
+  for (const url of ["http://localhost:3000/b", "https://elsewhere.example.org/", "http://localhost:3000/a"]) {
+    await navigate(ff, url, (await pinUrls(ff))[0]);
+    await drain(ff, ff.sync);
+    await restart();
+    assert.deepEqual(await pinUrls(ff), [url]);
+    assert.deepEqual(await pinBookmarks(ff), ["http://localhost:3000/a"], `after ${url}: one pin bookmark`);
+  }
+  assert.equal((await loadState(ff.browser)).tabs[(await ff.browser.tabs.query({ pinned: true }))[0].id].seen, undefined,
+    "back on its own URL, the pin has no seen URL");
+});

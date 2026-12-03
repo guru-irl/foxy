@@ -25,43 +25,28 @@ export function matchGroups(open, folders, previousOpen = []) {
   return { pairs, unmatchedGroups, unmatchedFolders: folders.filter(folder => !used.has(folder.id)).map(folder => folder.id) };
 }
 
-/** The registrable part of a host, roughly: example.com, or example.co.uk. */
-function site(url) {
-  let host;
-  try { host = new URL(url).hostname; } catch { return null; }
-  const labels = host.replace(/^www\./, "").split(".").filter(Boolean);
-  if (labels.length < 2) return null;
-  const country = labels.length > 2 && labels.at(-1).length === 2 && labels.at(-2).length <= 3;
-  return labels.slice(country ? -3 : -2).join(".");
-}
-
 /**
  * Preserve input order and consume duplicate URL bookmarks one at a time.
- * With sameSite, tabs left over pair with leftover bookmarks on the same site:
- * a pin restores on whatever page it was showing, not on its bookmark URL.
+ * seen maps a pin bookmark to the URL this device's pin last showed. Firefox
+ * restores a pin on exactly that page, so it pairs before any shared URL: two
+ * pins on one site cannot swap bookmarks.
  */
-export function matchTabs(tabs, bookmarks, { sameSite = false } = {}) {
+export function matchTabs(tabs, bookmarks, { seen = null } = {}) {
   const pairs = [], used = new Set();
-  let left = [];
-  for (const tab of tabs) {
-    const bookmark = bookmarks.find(candidate => !used.has(candidate.id) && candidate.url === tab.url);
-    if (bookmark) {
-      pairs.push({ tabId: tab.tabId, bookmarkId: bookmark.id });
-      used.add(bookmark.id);
-    } else {
-      left.push(tab);
-    }
-  }
-  if (sameSite) {
+  const take = (tab, bookmark) => { pairs.push({ tabId: tab.tabId, bookmarkId: bookmark.id }); used.add(bookmark.id); };
+  let left = tabs;
+  if (seen) {
     left = left.filter(tab => {
-      const key = site(tab.url);
-      const bookmark = key && bookmarks.find(candidate => !used.has(candidate.id) && site(candidate.url) === key);
-      if (!bookmark) return true;
-      pairs.push({ tabId: tab.tabId, bookmarkId: bookmark.id });
-      used.add(bookmark.id);
-      return false;
+      const bookmark = bookmarks.find(candidate => !used.has(candidate.id) && seen.get(candidate.id) === tab.url);
+      if (bookmark) take(tab, bookmark);
+      return !bookmark;
     });
   }
+  left = left.filter(tab => {
+    const bookmark = bookmarks.find(candidate => !used.has(candidate.id) && candidate.url === tab.url);
+    if (bookmark) take(tab, bookmark);
+    return !bookmark;
+  });
   return { pairs, unmatchedTabs: left.map(tab => tab.tabId),
     unmatchedBookmarks: bookmarks.filter(bookmark => !used.has(bookmark.id)).map(bookmark => bookmark.id) };
 }

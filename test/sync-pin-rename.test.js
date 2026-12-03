@@ -398,3 +398,22 @@ test("removing a board name restores the keeper and resumes ordinary outbound ti
   await drain(ff, sync);
   assert.equal((await ff.browser.bookmarks.get("pin"))[0].title, "Latest page");
 });
+
+test("unnaming a pin that is on another page writes its synced title, not that page's", async () => {
+  const { ff, sync } = await fixture({ title: "✏️ Work", origins: ["https://example.com/*", "https://login.example.org/*"] });
+  const get = ff.browser.tabs.get;
+  let liveTitle = "Work";
+  ff.browser.tabs.get = async id => ({ ...await get(id), ...(id === 2 ? { title: liveTitle } : {}) });
+  // The keeper restores the title of the document shown now: the login page.
+  ff.browser.scripting.executeScript = async () => [{ frameId: 0, result: liveTitle }];
+  const synced = (await loadState(ff.browser)).tabs[2].title;
+  await ff.browser.tabs.update(2, { url: "https://login.example.org/" });
+  liveTitle = "Sign in";
+  await drain(ff, sync);
+  await sync.onMessage({ type: "foxy:rename-pin", tabId: 2, name: null });
+  await drain(ff, sync);
+  const [bookmark] = await ff.browser.bookmarks.get("pin");
+  assert.equal(bookmark.url, "https://example.com/a");
+  assert.notEqual(bookmark.title, "Sign in");
+  assert.equal(bookmark.title, synced);
+});

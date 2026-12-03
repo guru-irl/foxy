@@ -178,6 +178,12 @@ export function createOutbound({
     // A pin keeps the URL it was pinned with: browsing in it, or a login redirect
     // on a signed-out device, must not move every device's pin.
     const pin = folderId === state.pinnedId;
+    // Remember, on this device only, where the pin is: session restore brings it back there.
+    const seen = pin && tab.status === "complete" && tab.url !== entry.url ? tab.url : undefined;
+    if (pin && tab.status === "complete" && entry.seen !== seen) {
+      if (seen === undefined) delete entry.seen; else entry.seen = seen;
+      await save();
+    }
     if (!pin && tab.status === "complete" && tab.url !== entry.url && !(state.quietUntil[tabId] > now())) {
       if (bookmark.url !== tab.url || (!keepTitle && bookmark.title !== bookmarkTitle)) {
         await bookmarkCall([entry.bookmarkId], () => api.bookmarks.update(entry.bookmarkId,

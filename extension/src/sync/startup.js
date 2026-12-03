@@ -80,28 +80,34 @@ export async function rebuild({ api, state, outbound, inbound, names, lostIdenti
     title: group.title, color: group.color, urls: tabs.filter(tab => tab.groupId === group.id).map(tab => tab.url) })), tree.folders, previousOpen);
 
   function bindTabs(local, folder) {
+    const pins = folder.id === state.pinnedId;
+    // A pin's synced URL is its bookmark's; seen is where this device's pin last was.
+    const shown = entry => entry?.seen ?? entry?.url;
     const match = matchTabs(local.map(tab => ({ tabId: tab.id,
-      url: previous?.tabs[tab.id]?.url ?? tab.url })), folder.bookmarks, { sameSite: folder.id === state.pinnedId });
+      url: previous?.tabs[tab.id]?.url ?? tab.url })), folder.bookmarks,
+      pins ? { seen: new Map([...pageTitles].filter(([, entry]) => entry.seen).map(([id, entry]) => [id, entry.seen])) } : {});
     for (const pair of match.pairs) {
       const tab = local.find(tab => tab.id === pair.tabId);
       const old = previous?.tabs[tab.id];
       const saved = pageTitles.get(pair.bookmarkId);
-      const name = folder.id === state.pinnedId ? decodePinTitle(folder.bookmarks.find(node => node.id === pair.bookmarkId).title) : null;
+      const pinBookmark = pins ? folder.bookmarks.find(node => node.id === pair.bookmarkId) : null;
+      const name = pinBookmark ? decodePinTitle(pinBookmark.title) : null;
       // Session restore can retain a name as the label without a loaded document.
       // An unname while closed retains the saved label by bookmark and URL.
       const unloaded = tab.discarded || (tab.status === "complete" && !loadedTabs.has(tab.id));
-      const lingering = (old?.url === tab.url ? old.shownName : undefined)
-        ?? (saved?.url === tab.url ? saved.shownName : undefined);
+      const lingering = (shown(old) === tab.url ? old.shownName : undefined)
+        ?? (shown(saved) === tab.url ? saved.shownName : undefined);
       const shownName = tab.pinned && unloaded
         && ((name !== null && normalizePinName(tab.title) === name) || tab.title === lingering) ? tab.title : undefined;
+      const drifted = pinBookmark && tab.url !== pinBookmark.url;
       const pageTitle = shownName !== undefined ? old?.title ?? saved?.title ?? tab.url
+        : drifted ? saved?.title ?? pinBookmark.url
         : name && tab.title === name
-          ? (saved?.appliedName === name && saved.url === tab.url ? saved.title : tab.url)
+          ? (saved?.appliedName === name && saved.url === (pinBookmark?.url ?? tab.url) ? saved.title : tab.url)
           : tab.title ?? "";
-      const pinBookmark = folder.id === state.pinnedId ? folder.bookmarks.find(node => node.id === pair.bookmarkId) : null;
       state.tabs[tab.id] = { bookmarkId: pair.bookmarkId, folderId: folder.id,
-        // A pin may restore on another page of its site; its synced URL stays the bookmark's.
         url: pinBookmark?.url ?? old?.url ?? tab.url, title: old?.title ?? pageTitle,
+        ...(drifted ? { seen: tab.url } : {}),
         ...(old?.appliedName ? { appliedName: old.appliedName } : {}),
         ...(shownName !== undefined ? { shownName } : {}) };
       if (old) {

@@ -287,9 +287,13 @@ of a folder, so changes made on two devices both survive Sync's merge.
 - Pins keep their URL because each device browses its pins on its own. Two
   devices shared pins on 2026-12-03: one, signed out, sent its login
   redirects to the other, and every restart then copied each drifted pin.
-  At startup a pin that restored on another page pairs with an unpaired pin
-  bookmark on the same site (host without `www.`, last two labels, or three
-  for two-letter country domains such as `example.co.uk`), never by order.
+  Each device keeps, in its own state and never in the bookmark, the URL its
+  pin last showed (`seen`). Firefox restores a pin on exactly that page, so at
+  startup pins pair by `seen` first, then by exact bookmark URL, never by site
+  or order. Pins from a version without `seen` that drifted pair once more by
+  URL only, so one last copy can appear on the first start after updating.
+- Unnaming a pin that is on another page writes its synced title, not the
+  title of the page it shows.
 
 ### 8.4 Bookmarks to tabs (inbound)
 

@@ -648,7 +648,8 @@ export function createSync({ api, now = Date.now, removeDelayMs, quietMs,
     const node = await getNode(entry.bookmarkId);
     if (node?.parentId !== state.pinnedId) return { ok: false };
     const restored = name === null ? await names.apply(tabId, true) : undefined;
-    const title = name === null ? restored ?? entry.title : encodePinTitle(name);
+    // A pin off its own URL shows another document; its title is not the bookmark's.
+    const title = name === null ? (tab.url === entry.url ? restored : undefined) ?? entry.title : encodePinTitle(name);
     const bookmarkTitle = name === null ? encodePageTitle(title) : title;
     if (node.title !== bookmarkTitle) await api.bookmarks.update(node.id, { title: bookmarkTitle });
     if (name === null) {

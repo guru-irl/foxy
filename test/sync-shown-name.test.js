@@ -138,6 +138,9 @@ test("navigation with a loading URL clears the guard and leaves the pin bookmark
   const [bookmark] = await ff.browser.bookmarks.get("pin");
   assert.deepEqual([bookmark.url, bookmark.title], ["https://example.com/a", "Page"]);
   assert.equal((await entryOf(ff, pin.id)).shownName, undefined);
+  // Back on its own URL, a legitimate Work title publishes: the cleared guard no longer blocks it.
+  await realLoad(ff, sync, pin, live, "Work", "https://example.com/a");
+  assert.equal(await titleOf(ff), "Work");
 });
 
 // Break caught: clearing on a URL event rather than a new document leaks Work on hash navigation.
