@@ -144,3 +144,11 @@ test("pin matching pairs this device's last-seen URL first, then exact URLs, nev
   assert.deepEqual(matchTabs(tabs, bookmarks), { pairs: [{ tabId: 1, bookmarkId: "b" }],
     unmatchedTabs: [2, 3, 4], unmatchedBookmarks: ["a", "m"] }, "without seen, only exact URLs pair");
 });
+
+test("a pin that browsed to another pin's bookmark URL cannot take that pin's bookmark", () => {
+  // Feed shows its own URL; Home, to its right, browsed to the same URL.
+  const bookmarks = [{ id: "feed", url: "https://video.example.net/feed" }, { id: "home", url: "https://video.example.net/" }];
+  const seen = new Map([["home", "https://video.example.net/feed"]]);
+  const tabs = [{ tabId: 1, url: "https://video.example.net/feed" }, { tabId: 2, url: "https://video.example.net/feed" }];
+  assert.deepEqual(matchTabs(tabs, bookmarks, { seen }).pairs, [{ tabId: 1, bookmarkId: "feed" }, { tabId: 2, bookmarkId: "home" }]);
+});

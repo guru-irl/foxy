@@ -456,10 +456,44 @@ nodeTest("pins: one device browsing a pin to other sites and back keeps one pin"
   for (const url of ["http://localhost:3000/b", "https://elsewhere.example.org/", "http://localhost:3000/a"]) {
     await navigate(ff, url, (await pinUrls(ff))[0]);
     await drain(ff, ff.sync);
+    const [pin] = await ff.browser.tabs.query({ pinned: true });
+    assert.equal((await loadState(ff.browser)).tabs[pin.id].seen, url === "http://localhost:3000/a" ? undefined : url,
+      "outbound keeps seen current before any restart");
     await restart();
     assert.deepEqual(await pinUrls(ff), [url]);
     assert.deepEqual(await pinBookmarks(ff), ["http://localhost:3000/a"], `after ${url}: one pin bookmark`);
   }
   assert.equal((await loadState(ff.browser)).tabs[(await ff.browser.tabs.query({ pinned: true }))[0].id].seen, undefined,
     "back on its own URL, the pin has no seen URL");
+});
+
+nodeTest("pins: a pin that browsed to its neighbour's URL keeps its own bookmark across restarts", async () => {
+  const feed = "https://video.example.net/feed", start = "https://video.example.net/";
+  const ff = createFirefox({ bookmarkPrefix: "a", bookmarks: seed, tabs: [home,
+    { id: 2, windowId: 1, pinned: true, url: feed }, { id: 3, windowId: 1, pinned: true, url: start }] });
+  ff.sync = wire(ff); await drain(ff, ff.sync);
+  await navigate(ff, feed, start);
+  await drain(ff, ff.sync);
+  for (let round = 0; round < 2; round++) {
+    ff.restart({ restore: true }); ff.sync = wire(ff); await drain(ff, ff.sync);
+    const state = await loadState(ff.browser), pins = await ff.browser.tabs.query({ pinned: true });
+    const urls = await Promise.all(pins.map(async tab => (await ff.browser.bookmarks.get(state.tabs[tab.id].bookmarkId))[0].url));
+    assert.deepEqual(urls, [feed, start], `restart ${round + 1}: each pin keeps its own bookmark`);
+    assert.deepEqual(await pinBookmarks(ff), [feed, start]);
+  }
+});
+
+nodeTest("pins: naming then unnaming a drifted pin after a restart keeps its synced title", async () => {
+  const ff = createFirefox({ bookmarkPrefix: "a", bookmarks: seed,
+    tabs: [home, { id: 2, windowId: 1, pinned: true, url: homes[0], title: "Mail" }] });
+  ff.sync = wire(ff); await drain(ff, ff.sync);
+  const title = (await tree(ff)).pinned.bookmarks[0].title;
+  await navigate(ff, "https://sso.example.org/login", homes[0]);
+  await drain(ff, ff.sync);
+  ff.restart({ restore: true }); ff.sync = wire(ff); await drain(ff, ff.sync);
+  const [pin] = await ff.browser.tabs.query({ pinned: true });
+  await ff.sync.onMessage({ type: "foxy:rename-pin", tabId: pin.id, name: "Work" });
+  await ff.sync.onMessage({ type: "foxy:rename-pin", tabId: pin.id, name: null });
+  await drain(ff, ff.sync);
+  assert.deepEqual((await tree(ff)).pinned.bookmarks.map(node => [node.title, node.url]), [[title, homes[0]]]);
 });

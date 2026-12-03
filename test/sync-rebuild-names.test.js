@@ -66,3 +66,19 @@ test("rebuild guards the raw whitespace-preserving tab label through unname and 
   assert.equal(tabs[2].shownName, "Work  Mail");
   assert.equal(tabs[2].title, "https://example.com/a");
 });
+
+test("rebuild keeps a lingering label on a pin that restored on its last-seen page", async () => {
+  const ff = createFirefox({ bookmarks: tree("https://example.com/a", "Remote page title"),
+    tabs: [home, { id: 2, windowId: 1, url: "https://login.example.org/x", title: "Work", pinned: true, discarded: true }] });
+  const state = await loadState(ff.browser);
+  Object.assign(state, { rootId: "root", pinnedId: "pins", tabs: {
+    2: { bookmarkId: "pin", folderId: "pins", url: "https://example.com/a", seen: "https://login.example.org/x",
+      title: "Previous page title", shownName: "Work" },
+  } });
+  const outbound = createOutbound({ api: ff.browser, getState: () => state,
+    save: () => saveState(ff.browser, state), extensionBaseUrl: ff.browser.runtime.getURL("") });
+  await rebuild({ api: ff.browser, state, outbound, inbound: { reconcileFolder: async () => {} } });
+  assert.equal(state.tabs[2].bookmarkId, "pin");
+  assert.equal(state.tabs[2].shownName, "Work", "the label still shown on the last-seen page stays guarded");
+  assert.equal(state.tabs[2].title, "Previous page title");
+});

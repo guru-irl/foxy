@@ -28,8 +28,9 @@ export function matchGroups(open, folders, previousOpen = []) {
 /**
  * Preserve input order and consume duplicate URL bookmarks one at a time.
  * seen maps a pin bookmark to the URL this device's pin last showed. Firefox
- * restores a pin on exactly that page, so it pairs before any shared URL: two
- * pins on one site cannot swap bookmarks.
+ * restores a pin on exactly that page, so a tab first pairs with the bookmark
+ * this device expects there: its seen URL, else its own URL. A pin that browsed
+ * to another pin's URL then keeps its own bookmark.
  */
 export function matchTabs(tabs, bookmarks, { seen = null } = {}) {
   const pairs = [], used = new Set();
@@ -37,7 +38,7 @@ export function matchTabs(tabs, bookmarks, { seen = null } = {}) {
   let left = tabs;
   if (seen) {
     left = left.filter(tab => {
-      const bookmark = bookmarks.find(candidate => !used.has(candidate.id) && seen.get(candidate.id) === tab.url);
+      const bookmark = bookmarks.find(candidate => !used.has(candidate.id) && (seen.get(candidate.id) ?? candidate.url) === tab.url);
       if (bookmark) take(tab, bookmark);
       return !bookmark;
     });
